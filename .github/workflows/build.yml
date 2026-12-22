@@ -22,25 +22,24 @@ jobs:
       - name: Inject App Icon from Logo URL
         run: |
           set -e
-          curl -fsSL "https://i.ibb.co/V07f69tw/15737.jpg" -o /tmp/logo.img
+          curl -fsSL "https://i.ibb.co/V07f69tw/15737.jpg" -o /tmp/logo.raw
           mkdir -p app/src/main/res/drawable app/src/main/res/values
-          cp /tmp/logo.img app/src/main/res/drawable/tamim_logo.jpg
+
+          ext="jpg"
+          if file /tmp/logo.raw | grep -qi "png"; then
+            ext="png"
+          fi
+
+          cp /tmp/logo.raw "app/src/main/res/drawable/tamim_logo.$ext"
 
           for d in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
             mkdir -p "app/src/main/res/$d"
-            cp /tmp/logo.img "app/src/main/res/$d/ic_launcher.jpg"
-            cp /tmp/logo.img "app/src/main/res/$d/ic_launcher_round.jpg"
+            rm -f "app/src/main/res/$d/ic_launcher."* "app/src/main/res/$d/ic_launcher_round."*
+            cp /tmp/logo.raw "app/src/main/res/$d/ic_launcher.$ext"
+            cp /tmp/logo.raw "app/src/main/res/$d/ic_launcher_round.$ext"
           done
 
-          rm -f app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml app/src/main/res/mipmap-anydpi-v26/ic_launcher_round.xml
-
-          cat << 'EOF' > app/src/main/res/values/ic_launcher_alias.xml
-          <?xml version="1.0" encoding="utf-8"?>
-          <resources>
-              <drawable name="ic_launcher">@drawable/tamim_logo</drawable>
-              <drawable name="ic_launcher_round">@drawable/tamim_logo</drawable>
-          </resources>
-          EOF
+          rm -rf app/src/main/res/mipmap-anydpi-v26
 
       - name: Build Debug APK
         run: |
