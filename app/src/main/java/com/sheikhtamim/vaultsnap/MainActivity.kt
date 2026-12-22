@@ -1,113 +1,157 @@
-package com.sheikhtamim.vaultsnap
+package com.tamim.sspro
 
-import android.Manifest
-import android.annotation.SuppressLint
-import android.content.ContentValues
-import android.content.pm.PackageManager
+import android.app.Activity
+import android.content.Intent
+import android.graphics.Color
+import android.media.projection.MediaProjectionManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Environment
-import android.provider.MediaStore
-import android.util.Base64
-import android.webkit.JavascriptInterface
-import android.webkit.PermissionRequest
-import android.webkit.WebChromeClient
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import android.widget.Toast
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.view.Gravity
+import android.widget.Button
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.app.ActivityCompat
-import androidx.core.content.ContextCompat
+import java.net.URL
 
 class MainActivity : AppCompatActivity() {
 
-    private lateinit var webView: WebView
-    private val CAMERA_REQ_CODE = 101
+    companion object {
+        private const val REQUEST_OVERLAY = 2001
+        private const val REQUEST_CAPTURE = 2002
+        private const val LOGO_URL = "https://i.ibb.co/V07f69tw/15737.jpg"
+    }
 
-    @SuppressLint("SetJavaScriptEnabled")
+    private lateinit var toggleButton: Button
+    private lateinit var statusText: TextView
+    private val handler = Handler(Looper.getMainLooper())
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // ক্যামেরা পারমিশন চেক ও রিকোয়েস্ট
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA)
-            != PackageManager.PERMISSION_GRANTED
-        ) {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA), CAMERA_REQ_CODE)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.parseColor("#0B0D14"))
+            setPadding(48, 48, 48, 48)
         }
 
-        webView = WebView(this)
-        setContentView(webView)
-
-        val settings: WebSettings = webView.settings
-        settings.javaScriptEnabled = true
-        settings.domStorageEnabled = true
-        settings.mediaPlaybackRequiresUserGesture = false
-        settings.allowFileAccess = true
-
-        webView.webViewClient = WebViewClient()
-        webView.webChromeClient = object : WebChromeClient() {
-            override fun onPermissionRequest(request: PermissionRequest) {
-                runOnUiThread {
-                    request.grant(request.resources)
-                }
-            }
+        val logoView = ImageView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(280, 280)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            setImageResource(android.R.drawable.ic_menu_camera)
         }
 
-        // JavaScript Bridge যুক্ত করা (যাতে গ্যালারিতে সরাসরি ছবি সেভ হয়)
-        webView.addJavascriptInterface(WebAppInterface(), "AndroidBridge")
-
-        // লোকাল HTML লোড করা
-        webView.loadUrl("file:///android_asset/index.html")
-    }
-
-    inner class WebAppInterface {
-        @JavascriptInterface
-        fun saveBase64Image(dataUrl: String) {
+        Thread {
             try {
-                val base64 = dataUrl.substringAfter(",", "")
-                if (base64.isEmpty()) return
-                val bytes = Base64.decode(base64, Base64.DEFAULT)
+                val bmp = android.graphics.BitmapFactory.decodeStream(URL(LOGO_URL).openStream())
+                handler.post { if (bmp != null) logoView.setImageBitmap(bmp) }
+            } catch (_: Exception) { }
+        }.start()
 
-                val fileName = "VaultSnap_${System.currentTimeMillis()}.png"
-                val values = ContentValues().apply {
-                    put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
-                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                        put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/VaultSnap")
-                    }
-                }
+        val titleText = TextView(this).apply {
+            text = "TAMIM SS PRO"
+            textSize = 24f
+            setTextColor(Color.WHITE)
+            setPadding(0, 28, 0, 12)
+        }
 
-                val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
-                uri?.let {
-                    contentResolver.openOutputStream(it)?.use { out ->
-                        out.write(bytes)
+        statusText = TextView(this).apply {
+            textSize = 15f
+            setTextColor(Color.parseColor("#9CA3AF"))
+            setPadding(0, 0, 0, 32)
+        }
+
+        toggleButton = Button(this).apply {
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            setPadding(64, 28, 64, 28)
+            setOnClickListener {
+                if (CaptureOverlayService.isRunning) {
+                    val stopIntent = Intent(this@MainActivity, CaptureOverlayService::class.java).apply {
+                        action = CaptureOverlayService.ACTION_STOP
                     }
-                    runOnUiThread {
-                        Toast.makeText(
-                            this@MainActivity,
-                            "গ্যালারিতে সেভ হয়েছে! (Pictures/VaultSnap)",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                }
-            } catch (e: Exception) {
-                runOnUiThread {
-                    Toast.makeText(
-                        this@MainActivity,
-                        "সেভ করতে সমস্যা হয়েছে: ${e.message}",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    startService(stopIntent)
+                    refreshUi()
+                } else {
+                    startFlow()
                 }
             }
         }
+
+        val creditText = TextView(this).apply {
+            text = "DEVOLEPOR SHEIKH TAMIM"
+            textSize = 12f
+            setTextColor(Color.parseColor("#6B7280"))
+            setPadding(0, 48, 0, 0)
+        }
+
+        root.addView(logoView)
+        root.addView(titleText)
+        root.addView(statusText)
+        root.addView(toggleButton)
+        root.addView(creditText)
+        setContentView(root)
+
+        refreshUi()
     }
 
-    override fun onBackPressed() {
-        if (webView.canGoBack()) {
-            webView.goBack()
+    override fun onResume() {
+        super.onResume()
+        refreshUi()
+    }
+
+    private fun refreshUi() {
+        if (CaptureOverlayService.isRunning) {
+            toggleButton.text = "STOP"
+            toggleButton.setBackgroundColor(Color.parseColor("#DC2626"))
+            statusText.text = "ভাসমান লোগো চালু আছে — চাপলে SS হবে"
         } else {
-            super.onBackPressed()
+            toggleButton.text = "START"
+            toggleButton.setBackgroundColor(Color.parseColor("#16A34A"))
+            statusText.text = "START চাপলে স্ক্রিনের ওপর লোগো ভাসবে"
+        }
+    }
+
+    private fun startFlow() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.parse("package:$packageName")
+            )
+            startActivityForResult(intent, REQUEST_OVERLAY)
+            return
+        }
+        requestScreenCapture()
+    }
+
+    private fun requestScreenCapture() {
+        val mpm = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        startActivityForResult(mpm.createScreenCaptureIntent(), REQUEST_CAPTURE)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_OVERLAY) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && Settings.canDrawOverlays(this)) {
+                requestScreenCapture()
+            }
+        } else if (requestCode == REQUEST_CAPTURE && resultCode == Activity.RESULT_OK && data != null) {
+            val intent = Intent(this, CaptureOverlayService::class.java).apply {
+                action = CaptureOverlayService.ACTION_START
+                putExtra(CaptureOverlayService.EXTRA_RESULT_CODE, resultCode)
+                putExtra(CaptureOverlayService.EXTRA_DATA, data)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(intent)
+            } else {
+                startService(intent)
+            }
+            handler.postDelayed({ refreshUi() }, 400)
         }
     }
 }
