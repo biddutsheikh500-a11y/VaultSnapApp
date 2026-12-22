@@ -23,7 +23,7 @@ jobs:
         run: |
           set -e
           curl -fsSL "https://i.ibb.co/V07f69tw/15737.jpg" -o /tmp/logo.img
-          mkdir -p app/src/main/res/drawable
+          mkdir -p app/src/main/res/drawable app/src/main/res/values
           cp /tmp/logo.img app/src/main/res/drawable/tamim_logo.jpg
 
           for d in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
